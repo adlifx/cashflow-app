@@ -7,7 +7,7 @@ import { supabaseServer } from "@/lib/supabase/server";
 const clean = (f: FormData) => Object.fromEntries([...f].filter(([, v]) => v !== ""));
 const amt = z.coerce.number().positive("Amount must be more than 0").max(100_000_000).transform((n) => Math.round(n * 100) / 100);
 const fail = (msg: string): never => redirect(`/goals?err=${encodeURIComponent(msg)}`);
-const done = () => { revalidatePath("/goals"); redirect("/goals"); };
+const done = (msg: string): never => { revalidatePath("/goals"); redirect(`/goals?ok=${encodeURIComponent(msg)}`); };
 async function client() { const sb = await supabaseServer(); const { data: { user } } = await sb.auth.getUser(); if (!user) redirect("/login"); return { sb, uid: user!.id }; }
 
 export async function addGoal(form: FormData) {
@@ -17,13 +17,13 @@ export async function addGoal(form: FormData) {
   const { sb, uid } = await client();
   const { error } = await sb.from("savings_goals").insert({ ...p.data, user_id: uid });
   if (error) return fail(error.message);
-  done();
+  done("Goal added");
 }
 export async function deleteGoal(form: FormData) {
   const { sb } = await client();
   const { error } = await sb.from("savings_goals").delete().eq("id", z.string().uuid().parse(form.get("id")));
   if (error) return fail(error.message);
-  done();
+  done("Goal deleted");
 }
 // A contribution is an allocation of your own money, not an expense and not income.
 export async function contribute(form: FormData) {
@@ -37,5 +37,5 @@ export async function contribute(form: FormData) {
   }
   const { error } = await sb.from("savings_contributions").insert({ user_id: uid, goal_id: p.data.goal_id, contributed_on: p.data.contributed_on, amount: p.data.kind === "withdraw" ? -p.data.amount : p.data.amount });
   if (error) return fail(error.message);
-  done();
+  done(p.data.kind === "withdraw" ? "Withdrawal recorded" : "Contribution recorded");
 }

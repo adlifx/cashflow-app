@@ -12,6 +12,16 @@ export const METHODS: [string, string][] = [
 export const INCOME_TYPES = ["salary", "bonus", "freelance", "allowance", "other"] as const;
 export const CATEGORY_KEYS = CATEGORIES.map((c) => c[0]) as [string, ...string[]];
 export const METHOD_KEYS = METHODS.map((c) => c[0]) as [string, ...string[]];
+
+export const CATEGORY_EMOJI: Record<string, string> = {
+  food: "🍜", transport: "⛽", car_installment: "🚗", car_maintenance: "🔧", toll_parking: "🅿️",
+  shopping: "🛍️", online: "📦", bills: "💡", phone_internet: "📱", insurance: "🛡️",
+  family: "👨‍👩‍👧", entertainment: "🎬", health: "🩺", education: "🎓", debt_repayment: "💳",
+  savings: "🏦", other: "✨",
+};
+
+export const METHOD_LABEL: Record<string, string> = Object.fromEntries(METHODS);
+
 export const QUICK: { label: string; d: string; c: string; e: number }[] = [
   { label: "Lunch", d: "Lunch", c: "food", e: 1 }, { label: "Petrol", d: "Petrol", c: "transport", e: 1 },
   { label: "Toll", d: "Toll", c: "toll_parking", e: 1 }, { label: "Parking", d: "Parking", c: "toll_parking", e: 1 },

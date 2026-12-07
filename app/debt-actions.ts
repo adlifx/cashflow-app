@@ -9,6 +9,7 @@ const amt = z.coerce.number().positive("Amount must be more than 0").max(100_000
 const amt0 = z.coerce.number().min(0).max(100_000_000).transform((n) => Math.round(n * 100) / 100);
 const fail = (path: string, msg: string): never => redirect(`${path}?err=${encodeURIComponent(msg)}`);
 const refresh = () => ["/debts", "/commitments", "/transactions", "/dashboard"].forEach((p) => revalidatePath(p));
+const done = (path: string, msg: string): never => { refresh(); redirect(`${path}?ok=${encodeURIComponent(msg)}`); };
 const METHODS = ["cash", "debit_card", "bank_transfer", "e_wallet", "other"] as const; // credit card is not cash
 
 async function client() {
@@ -28,14 +29,14 @@ export async function addDebt(form: FormData) {
   const { sb, uid } = await client();
   const { error } = await sb.from("debts").insert({ ...p.data, user_id: uid });
   if (error) return fail("/debts", error.message);
-  refresh(); redirect("/debts");
+  done("/debts", "Debt added");
 }
 
 export async function deleteDebt(form: FormData) {
   const { sb } = await client();
   const { error } = await sb.from("debts").delete().eq("id", z.string().uuid().parse(form.get("id")));
   if (error) return fail("/debts", error.message);
-  refresh(); redirect("/debts");
+  done("/debts", "Debt deleted");
 }
 
 export async function repay(form: FormData) {
@@ -45,7 +46,7 @@ export async function repay(form: FormData) {
   const { error } = await sb.rpc("record_debt_repayment", { p_debt_id: p.data.debt_id, p_amount: p.data.amount, p_paid_on: p.data.paid_on,
     p_account_id: null, p_payment_method: p.data.payment_method, p_request_id: p.data.request_id });
   if (error) return fail("/debts", error.message);
-  refresh(); redirect("/debts");
+  done("/debts", "Repayment recorded");
 }
 
 export async function adjustBalance(form: FormData) {
@@ -54,7 +55,7 @@ export async function adjustBalance(form: FormData) {
   const { sb } = await client();
   const { error } = await sb.rpc("adjust_debt_balance", { p_debt: p.data.debt_id, p_new: p.data.new_balance, p_reason: p.data.reason });
   if (error) return fail("/debts", error.message);
-  refresh(); redirect("/debts");
+  done("/debts", "Balance adjusted");
 }
 
 export async function addCommitment(form: FormData) {
@@ -64,14 +65,14 @@ export async function addCommitment(form: FormData) {
   const { sb, uid } = await client();
   const { error } = await sb.from("commitments").insert({ ...p.data, user_id: uid, frequency: "monthly" });
   if (error) return fail("/commitments", error.message);
-  refresh(); redirect("/commitments");
+  done("/commitments", "Commitment added");
 }
 
 export async function deleteCommitment(form: FormData) {
   const { sb } = await client();
   const { error } = await sb.from("commitments").delete().eq("id", z.string().uuid().parse(form.get("id")));
   if (error) return fail("/commitments", error.message);
-  refresh(); redirect("/commitments");
+  done("/commitments", "Commitment deleted");
 }
 
 export async function payCommitment(form: FormData) {
@@ -80,5 +81,5 @@ export async function payCommitment(form: FormData) {
   const { sb } = await client();
   const { error } = await sb.rpc("pay_commitment", { p_occ: p.data.occ, p_paid_on: p.data.paid_on, p_method: p.data.payment_method, p_request_id: p.data.request_id });
   if (error) return fail("/commitments", error.message);
-  refresh(); redirect("/commitments");
+  done("/commitments", "Marked as paid");
 }

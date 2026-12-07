@@ -30,7 +30,7 @@ export async function saveBudgets(form: FormData) {
   if (rows.length) { const { error } = await sb.from("budgets").upsert(rows, { onConflict: "user_id,period,category" }); if (error) return back(m, `&err=${encodeURIComponent(error.message)}`); }
   if (cleared.length) await sb.from("budgets").delete().eq("period", `${m}-01`).in("category", cleared);
   ["/budgets", "/dashboard"].forEach((p) => revalidatePath(p));
-  back(m, "&ok=1");
+  back(m, `&ok=${encodeURIComponent("Budget saved")}`);
 }
 
 export async function copyPreviousBudget(form: FormData) {
@@ -44,5 +44,5 @@ export async function copyPreviousBudget(form: FormData) {
   const { error } = await sb.from("budgets").upsert(data.map((b) => ({ user_id: uid, period: `${m}-01`, category: b.category, amount: b.amount })), { onConflict: "user_id,period,category" });
   if (error) return back(m, `&err=${encodeURIComponent(error.message)}`);
   ["/budgets", "/dashboard"].forEach((p) => revalidatePath(p));
-  back(m, "&ok=1");
+  back(m, `&ok=${encodeURIComponent("Copied last month’s budget")}`);
 }

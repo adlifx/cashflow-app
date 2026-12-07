@@ -34,7 +34,7 @@ export async function addExpense(form: FormData) {
     notes: p.data.notes || null, is_essential: form.get("essential") === "on", is_recurring: form.get("recurring") === "on",
     client_request_id: p.data.request_id, receipt_path });
   if (error && error.code !== "23505") return fail("/transactions", error.message); // 23505 = duplicate submit, already saved
-  refresh(); redirect("/transactions");
+  refresh(); redirect("/transactions?ok=" + encodeURIComponent("Expense added"));
 }
 
 export async function deleteExpense(form: FormData) {
@@ -45,7 +45,7 @@ export async function deleteExpense(form: FormData) {
   const { error } = await sb.from("expenses").delete().eq("id", id);
   if (error) return fail("/transactions", error.message);
   if (row?.receipt_path) await sb.storage.from("receipts").remove([row.receipt_path]);
-  refresh(); redirect("/transactions");
+  refresh(); redirect("/transactions?ok=" + encodeURIComponent("Expense deleted"));
 }
 
 export async function addIncome(form: FormData) {
@@ -59,7 +59,7 @@ export async function addIncome(form: FormData) {
   const { request_id, ...rest } = p.data;
   const { error } = await sb.from("income").insert({ ...rest, description: rest.description || null, notes: rest.notes || null, user_id: user!.id, client_request_id: request_id });
   if (error && error.code !== "23505") return fail("/income", error.message);
-  refresh(); redirect("/income");
+  refresh(); redirect("/income?ok=" + encodeURIComponent("Income added"));
 }
 
 export async function deleteIncome(form: FormData) {
@@ -67,7 +67,7 @@ export async function deleteIncome(form: FormData) {
   const sb = await supabaseServer();
   const { error } = await sb.from("income").delete().eq("id", id);
   if (error) return fail("/income", error.message);
-  refresh(); redirect("/income");
+  refresh(); redirect("/income?ok=" + encodeURIComponent("Income deleted"));
 }
 
 export async function saveSettings(form: FormData) {
@@ -80,7 +80,7 @@ export async function saveSettings(form: FormData) {
   if (!user) redirect("/login");
   const { error } = await sb.from("profiles").update(p.data).eq("id", user!.id);
   if (error) return fail("/settings", error.message);
-  refresh(); redirect("/settings?ok=1");
+  refresh(); redirect("/settings?ok=" + encodeURIComponent("Settings saved"));
 }
 
 export async function addAccount(form: FormData) {
@@ -92,7 +92,7 @@ export async function addAccount(form: FormData) {
   if (!user) redirect("/login");
   const { error } = await sb.from("accounts").insert({ ...p.data, user_id: user!.id });
   if (error) return fail("/settings", error.message);
-  refresh(); redirect("/settings?ok=1");
+  refresh(); redirect("/settings?ok=" + encodeURIComponent("Account added"));
 }
 
 export async function deleteAccount(form: FormData) {
@@ -100,5 +100,5 @@ export async function deleteAccount(form: FormData) {
   const sb = await supabaseServer();
   const { error } = await sb.from("accounts").delete().eq("id", id);
   if (error) return fail("/settings", error.message);
-  refresh(); redirect("/settings?ok=1");
+  refresh(); redirect("/settings?ok=" + encodeURIComponent("Account deleted"));
 }
