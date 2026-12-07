@@ -1,13 +1,16 @@
 -- 0001_init.sql : core schema for the personal finance app (MYR, Asia/Kuala_Lumpur)
 -- All money columns are numeric(12,2). Every table is user-scoped with RLS.
+--
+-- Safe to run more than once: tables, indexes, constraints, triggers and policies
+-- are all guarded, so re-running on an existing project does not error.
 
 create extension if not exists pgcrypto;
 
 create or replace function set_updated_at() returns trigger as $$
-begin new.updated_at = now(); return new; end $$ language plpgsql;
+begin new.updated_at = now(); return new; end $$ language plpgsql set search_path = public;
 
 -- ───────── Profile & settings ─────────
-create table profiles (
+create table if not exists profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   display_name text,
   expected_salary numeric(12,2) not null default 0 check (expected_salary >= 0),
@@ -24,13 +27,14 @@ create table profiles (
 
 -- Auto-create profile on sign-up
 create or replace function handle_new_user() returns trigger as $$
-begin insert into profiles(id) values (new.id); return new; end $$
+begin insert into profiles(id) values (new.id) on conflict (id) do nothing; return new; end $$
 language plpgsql security definer set search_path = public;
+drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created after insert on auth.users
   for each row execute function handle_new_user();
 
 -- ───────── Accounts ─────────
-create table accounts (
+create table if not exists accounts (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   name text not null,
@@ -40,10 +44,10 @@ create table accounts (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
-create index on accounts(user_id);
+create index if not exists accounts_user_id_idx on accounts(user_id);
 
 -- ───────── Income ─────────
-create table income (
+create table if not exists income (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   account_id uuid references accounts(id) on delete set null,
@@ -57,10 +61,10 @@ create table income (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
-create index on income(user_id, income_date);
+create index if not exists income_user_id_income_date_idx on income(user_id, income_date);
 
 -- ───────── Debts ─────────
-create table debts (
+create table if not exists debts (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   name text not null,
@@ -78,10 +82,10 @@ create table debts (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
-create index on debts(user_id);
+create index if not exists debts_user_id_idx on debts(user_id);
 
 -- ───────── Recurring commitments ─────────
-create table commitments (
+create table if not exists commitments (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   name text not null,
@@ -96,10 +100,10 @@ create table commitments (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
-create index on commitments(user_id);
+create index if not exists commitments_user_id_idx on commitments(user_id);
 
 -- One row per commitment per month → generation is idempotent (no duplicates)
-create table commitment_occurrences (
+create table if not exists commitment_occurrences (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   commitment_id uuid not null references commitments(id) on delete cascade,
@@ -111,10 +115,10 @@ create table commitment_occurrences (
   created_at timestamptz not null default now(),
   unique (commitment_id, period)
 );
-create index on commitment_occurrences(user_id, due_date);
+create index if not exists commitment_occurrences_user_id_due_date_idx on commitment_occurrences(user_id, due_date);
 
 -- ───────── Expenses ─────────
-create table expenses (
+create table if not exists expenses (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   account_id uuid references accounts(id) on delete set null,
@@ -138,16 +142,22 @@ create table expenses (
   updated_at timestamptz not null default now(),
   unique (user_id, client_request_id)
 );
-create index on expenses(user_id, spent_at desc);
-create index on expenses(user_id, category);
+create index if not exists expenses_user_id_spent_at_idx on expenses(user_id, spent_at desc);
+create index if not exists expenses_user_id_category_idx on expenses(user_id, category);
 
-alter table commitment_occurrences
-  add constraint occ_expense_fk foreign key (expense_id) references expenses(id) on delete set null;
-alter table expenses
-  add constraint exp_occ_fk foreign key (commitment_occurrence_id) references commitment_occurrences(id) on delete set null;
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'occ_expense_fk' and conrelid = 'commitment_occurrences'::regclass) then
+    alter table commitment_occurrences
+      add constraint occ_expense_fk foreign key (expense_id) references expenses(id) on delete set null;
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'exp_occ_fk' and conrelid = 'expenses'::regclass) then
+    alter table expenses
+      add constraint exp_occ_fk foreign key (commitment_occurrence_id) references commitment_occurrences(id) on delete set null;
+  end if;
+end $$;
 
 -- ───────── Debt repayments & balance history ─────────
-create table debt_repayments (
+create table if not exists debt_repayments (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   debt_id uuid not null references debts(id) on delete cascade,
@@ -157,9 +167,9 @@ create table debt_repayments (
   balance_after numeric(12,2) not null,
   created_at timestamptz not null default now()
 );
-create index on debt_repayments(debt_id, paid_on);
+create index if not exists debt_repayments_debt_id_paid_on_idx on debt_repayments(debt_id, paid_on);
 
-create table debt_adjustments (
+create table if not exists debt_adjustments (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   debt_id uuid not null references debts(id) on delete cascade,
@@ -170,7 +180,7 @@ create table debt_adjustments (
 );
 
 -- ───────── Transfers (never income or expense) ─────────
-create table transfers (
+create table if not exists transfers (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   from_account_id uuid not null references accounts(id) on delete cascade,
@@ -181,10 +191,10 @@ create table transfers (
   created_at timestamptz not null default now(),
   check (from_account_id <> to_account_id)
 );
-create index on transfers(user_id, transfer_date);
+create index if not exists transfers_user_id_transfer_date_idx on transfers(user_id, transfer_date);
 
 -- ───────── Budgets ─────────
-create table budgets (
+create table if not exists budgets (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   period date not null,                 -- first day of month
@@ -196,7 +206,7 @@ create table budgets (
 );
 
 -- ───────── Savings goals ─────────
-create table savings_goals (
+create table if not exists savings_goals (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   name text not null,
@@ -208,7 +218,7 @@ create table savings_goals (
   updated_at timestamptz not null default now()
 );
 
-create table savings_contributions (
+create table if not exists savings_contributions (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   goal_id uuid not null references savings_goals(id) on delete cascade,
@@ -217,10 +227,10 @@ create table savings_contributions (
   transfer_id uuid references transfers(id) on delete set null,
   created_at timestamptz not null default now()
 );
-create index on savings_contributions(goal_id);
+create index if not exists savings_contributions_goal_id_idx on savings_contributions(goal_id);
 
 -- ───────── Notifications ─────────
-create table notifications (
+create table if not exists notifications (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   kind text not null,
@@ -234,7 +244,10 @@ create table notifications (
 -- ───────── updated_at triggers ─────────
 do $$ declare t text; begin
   foreach t in array array['profiles','accounts','income','debts','commitments','expenses','budgets','savings_goals']
-  loop execute format('create trigger trg_%1$s_updated before update on %1$s for each row execute function set_updated_at()', t); end loop;
+  loop
+    execute format('drop trigger if exists trg_%1$s_updated on %1$s', t);
+    execute format('create trigger trg_%1$s_updated before update on %1$s for each row execute function set_updated_at()', t);
+  end loop;
 end $$;
 
 -- ───────── Row Level Security ─────────
@@ -243,11 +256,13 @@ do $$ declare t text; begin
     'debt_repayments','debt_adjustments','transfers','budgets','savings_goals','savings_contributions','notifications']
   loop
     execute format('alter table %I enable row level security', t);
+    execute format('drop policy if exists "own rows" on %I', t);
     execute format('create policy "own rows" on %I for all using (user_id = auth.uid()) with check (user_id = auth.uid())', t);
   end loop;
 end $$;
 
 alter table profiles enable row level security;
+drop policy if exists "own profile" on profiles;
 create policy "own profile" on profiles for all using (id = auth.uid()) with check (id = auth.uid());
 
 -- ───────── Atomic debt repayment ─────────
@@ -256,7 +271,7 @@ create policy "own profile" on profiles for all using (id = auth.uid()) with che
 create or replace function record_debt_repayment(
   p_debt_id uuid, p_amount numeric, p_paid_on date, p_account_id uuid,
   p_payment_method text, p_request_id uuid
-) returns uuid language plpgsql security invoker as $$
+) returns uuid language plpgsql security invoker set search_path = public as $$
 declare v_debt debts%rowtype; v_expense uuid; v_new numeric(12,2);
 begin
   select * into v_debt from debts where id = p_debt_id and user_id = auth.uid() for update;
@@ -285,6 +300,7 @@ end $$;
 
 -- Private receipts bucket; files live under <user_id>/...
 insert into storage.buckets (id, name, public) values ('receipts', 'receipts', false) on conflict do nothing;
+drop policy if exists "own receipts" on storage.objects;
 create policy "own receipts" on storage.objects for all
   using (bucket_id = 'receipts' and (storage.foldername(name))[1] = auth.uid()::text)
   with check (bucket_id = 'receipts' and (storage.foldername(name))[1] = auth.uid()::text);
