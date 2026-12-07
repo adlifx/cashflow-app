@@ -9,6 +9,7 @@ Dashboard with safe-to-spend and daily limit, transactions with receipts, income
 1. Install Node.js 20+.
 2. Create a Supabase project. In **SQL Editor**, run these files **in order**:
    `supabase/migrations/0001_init.sql`, `0002_income_request_id.sql`, `0003_debt_commitment_fns.sql`, `0004_hardening.sql`.
+   **Already have the tables?** Do not re-run `0001_init.sql` (you will get `relation "profiles" already exists`). Run `supabase/apply_pending.sql` instead — it is idempotent and brings an existing project up to date in one paste.
 3. Supabase **Authentication**: enable Email. For real use, keep **Confirm email** ON and set **Site URL** and **Redirect URLs** to your Vercel address.
 4. Copy `.env.example` to `.env.local` and fill in the project URL and the public key (legacy `anon` key starting with `eyJ`, or the publishable key).
 5. `npm install`, then `npm test`, then `npm run dev`. Open http://localhost:3000, create an account, then fill in **Settings** (salary, payday, reserves, an account with its opening balance).
